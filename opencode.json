@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "nts-tui": {
+      "type": "local",
+      "command": ["npm", "run", "mcp"],
+      "environment": {
+        "LASTFM_API_KEY": "{env:LASTFM_API_KEY}",
+        "LASTFM_API_SECRET": "{env:LASTFM_API_SECRET}",
+        "LASTFM_SESSION_KEY": "{env:LASTFM_SESSION_KEY}"
+      }
+    }
+  }
+}
