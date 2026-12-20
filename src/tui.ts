@@ -1,13 +1,12 @@
 // NTS TUI Radio - terminal radio player for NTS (live ch1/ch2 + infinite mixtapes)
 // Plays via ffplay (ffmpeg). Keys: ↑↓ move, Enter play/stop, r random, s stats, v aaviz, S shazam, R refresh, q quit
-import { spawn, spawnSync, ChildProcess } from 'child_process';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { spawn, ChildProcess } from 'child_process';
 import { getLiveBroadcasts, getMixtapes, getStreamUrls, updateNowPlayingLastFm } from './api.js';
 import { appendPlay, readHistory } from './history.js';
 import { fetchIcecastMetadata } from './icecast.js';
 import { identifyCurrentTrack, IdentifiedTrack } from './identify.js';
 import { scrobbleToLastFm } from './api.js';
+import { resolveFfplay } from './player.js';
 
 interface Station {
   kind: 'live' | 'mixtape';
@@ -36,22 +35,6 @@ function decode(s: string): string {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
-// PATH に無い環境でも動くよう、よくある設置先を探索して ffplay を解決する
-function resolveFfplay(): string {
-  const candidates = [
-    'ffplay',
-    join(homedir(), 'scoop', 'shims', 'ffplay.exe'),
-    'C:\\Program Files\\ffmpg\\bin\\ffplay.exe',
-    'C:\\Program Files\\ffmpeg\\bin\\ffplay.exe',
-    '/usr/bin/ffplay',
-    '/opt/homebrew/bin/ffplay',
-  ];
-  for (const c of candidates) {
-    const r = spawnSync(c, ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' });
-    if (r.status === 0) return c;
-  }
-  return 'ffplay'; // 見つからなければ既定（エラー表示は spawn の error で拾う）
-}
 const FFPLAY = resolveFfplay();
 
 const ANSI = {

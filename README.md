@@ -64,7 +64,7 @@ OpenCode 等に登録する場合:
 }
 ```
 
-提供ツール: `nts_live_now` / `nts_stream_urls` / `nts_mixtapes` / `nts_search` / `nts_show_details` / `nts_show_episodes` / `nts_episode_tracklist` / `nts_resolve_stream` / `nts_scrobble_lastfm` / `nts_scrobble_listenbrainz` / `nts_now_playing_lastfm` / `nts_now_playing_listenbrainz` / `nts_lastfm_oauth_url` / `nts_lastfm_oauth_token`。
+提供ツール: `nts_play` / `nts_stop` / `nts_status` / `nts_live_now` / `nts_stream_urls` / `nts_mixtapes` / `nts_search` / `nts_show_details` / `nts_show_episodes` / `nts_episode_tracklist` / `nts_resolve_stream` / `nts_scrobble_lastfm` / `nts_scrobble_listenbrainz` / `nts_now_playing_lastfm` / `nts_now_playing_listenbrainz` / `nts_lastfm_oauth_url` / `nts_lastfm_oauth_token`。
 
 ## 構成
 

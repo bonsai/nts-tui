@@ -27,11 +27,12 @@ import {
   getLastFmSessionKey,
 } from './api.js';
 import { NTSApiError } from './api.js';
+import { RadioPlayer } from './player.js';
 
 const server = new Server(
   {
     name: 'nts-tui',
-    version: '1.0.0',
+    version: '1.1.0',
   },
   {
     capabilities: {
@@ -107,8 +108,42 @@ const LastFmOAuthTokenSchema = z.object({
   token: z.string().describe('Token received from OAuth callback'),
 });
 
+const PlaySchema = z.object({
+  source: z.enum(['ch1', 'ch2']).optional().describe("Live channel to play: 'ch1' = NTS Channel 1, 'ch2' = NTS Channel 2"),
+  url: z.string().url().optional().describe('Direct stream URL to play (from nts_stream_urls / nts_mixtapes / nts_resolve_stream). Takes precedence over source'),
+  volume: z.number().min(0).max(100).optional().describe('Startup volume 0-100 (default: ffplay native)'),
+});
+
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
+    {
+      name: 'nts_play',
+      description: 'Start playing NTS Radio through local ffplay. Pass source ("ch1"/"ch2") for live radio, or url (stream URL from nts_stream_urls / nts_mixtapes / nts_resolve_stream). Single playback slot: a new call replaces current playback',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          source: { type: 'string', enum: ['ch1', 'ch2'], description: "Live channel: 'ch1' = NTS Channel 1, 'ch2' = NTS Channel 2" },
+          url: { type: 'string', description: 'Direct stream URL (from nts_stream_urls / nts_mixtapes / nts_resolve_stream). Takes precedence over source' },
+          volume: { type: 'number', minimum: 0, maximum: 100, description: 'Startup volume 0-100' },
+        },
+      },
+    },
+    {
+      name: 'nts_stop',
+      description: 'Stop playback started by nts_play',
+      inputSchema: {
+        type: 'object',
+        properties: {},
+      },
+    },
+    {
+      name: 'nts_status',
+      description: 'Get current playback status (playing or stopped, url, label, startedAt)',
+      inputSchema: {
+        type: 'object',
+        properties: {},
+      },
+    },
     {
       name: 'nts_live_now',
       description: 'Get currently playing shows on NTS Radio Channel 1 and Channel 2',
@@ -318,6 +353,51 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   try {
     switch (name) {
+      case 'nts_play': {
+        const input = PlaySchema.parse(args ?? {});
+        let url: string;
+        let label: string;
+        if (input.url) {
+          url = input.url;
+          label = 'custom stream';
+        } else if (input.source) {
+          const streams = getStreamUrls();
+          url = input.source === 'ch1' ? streams.channel1.icecast : streams.channel2.icecast;
+          label = `NTS Channel ${input.source === 'ch1' ? '1' : '2'} (live)`;
+        } else {
+          throw new Error('Either source (ch1/ch2) or url is required');
+        }
+        const st = player.play(url, label, input.volume);
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ status: 'playing', ...st, note: 'Audio is played by local ffplay. Use nts_stop to stop.' }, null, 2),
+            },
+          ],
+        };
+      }
+      case 'nts_stop': {
+        const stopped = player.stop();
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ status: 'stopped', wasPlaying: stopped }, null, 2),
+            },
+          ],
+        };
+      }
+      case 'nts_status': {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(player.status(), null, 2),
+            },
+          ],
+        };
+      }
       case 'nts_live_now': {
         const live = await getLiveBroadcasts();
         const channels = live.results.map((ch) => formatBroadcast(ch, ch.channel_name as '1' | '2'));
@@ -791,6 +871,17 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     throw error;
   }
 });
+
+const player = new RadioPlayer();
+
+// MCP サーバ終了時に孤児 ffplay を残さない
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(sig, () => {
+    player.dispose();
+    process.exit(0);
+  });
+}
+process.on('exit', () => player.dispose());
 
 async function main() {
   const transport = new StdioServerTransport();
