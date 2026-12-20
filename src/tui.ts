@@ -48,10 +48,9 @@ const ANSI = {
 
 async function buildStations(): Promise<void> {
   const streams = getStreamUrls();
-  const stations: Station[] = [
-    { kind: 'live', name: 'NTS 1', subtitle: 'loading...', url: streams.channel1.icecast },
-    { kind: 'live', name: 'NTS 2', subtitle: 'loading...', url: streams.channel2.icecast },
-  ];
+const stations: Station[] = [
+        { kind: 'live', name: 'NTS 1', subtitle: 'loading...', url: streams.channel1.icecast },
+      ];
   try {
     const live = await getLiveBroadcasts();
     live.results.forEach((ch, i) => {
