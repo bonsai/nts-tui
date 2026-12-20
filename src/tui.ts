@@ -1,6 +1,8 @@
 // NTS TUI Radio - terminal radio player for NTS (live ch1/ch2 + infinite mixtapes)
-// Plays via ffplay (ffmpeg). Keys: ↑/k ↓/j move, Enter/Space play-stop, r refresh, q quit
-import { spawn, ChildProcess } from 'child_process';
+// Plays via ffplay (ffmpeg). Keys: ↑↓ move, Enter play/stop, r random, s stats, v aaviz, S shazam, R refresh, q quit
+import { spawn, spawnSync, ChildProcess } from 'child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { getLiveBroadcasts, getMixtapes, getStreamUrls, updateNowPlayingLastFm } from './api.js';
 import { appendPlay, readHistory } from './history.js';
 import { fetchIcecastMetadata } from './icecast.js';
@@ -23,14 +25,34 @@ const state = {
   status: 'loading...',
   liveInfo: '' as string,
   offset: 0,
-  view: 'list' as 'list' | 'viz',
+  view: 'list' as 'list' | 'stats' | 'viz',
   identifying: false,
   identifiedTrack: null as IdentifiedTrack | null,
 };
 
+let vizTimer: ReturnType<typeof setInterval> | null = null;
+
 function decode(s: string): string {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
+
+// PATH に無い環境でも動くよう、よくある設置先を探索して ffplay を解決する
+function resolveFfplay(): string {
+  const candidates = [
+    'ffplay',
+    join(homedir(), 'scoop', 'shims', 'ffplay.exe'),
+    'C:\\Program Files\\ffmpg\\bin\\ffplay.exe',
+    'C:\\Program Files\\ffmpeg\\bin\\ffplay.exe',
+    '/usr/bin/ffplay',
+    '/opt/homebrew/bin/ffplay',
+  ];
+  for (const c of candidates) {
+    const r = spawnSync(c, ['-version'], { stdio: 'ignore', shell: process.platform === 'win32' });
+    if (r.status === 0) return c;
+  }
+  return 'ffplay'; // 見つからなければ既定（エラー表示は spawn の error で拾う）
+}
+const FFPLAY = resolveFfplay();
 
 const ANSI = {
   clear: '\x1B[2J\x1B[H',
@@ -95,11 +117,11 @@ function play(index: number): void {
   state.status = `playing: ${st.name}`;
   state.identifiedTrack = null;
   try {
-    state.player = spawn('ffplay', ['-nodisp', '-loglevel', 'quiet', '-autoexit', '-volume', String(state.volume), st.url], { stdio: 'ignore' });
+    state.player = spawn(FFPLAY, ['-nodisp', '-loglevel', 'quiet', '-autoexit', '-volume', String(state.volume), st.url], { stdio: 'ignore' });
     state.player.on('exit', () => {
       if (state.playing >= 0) { state.playing = -1; state.status = 'stopped'; render(); }
     });
-    state.player.on('error', () => { state.playing = -1; state.status = 'ffplay not found (scoop install ffmpeg)'; render(); });
+    state.player.on('error', () => { state.playing = -1; state.status = 'ffplay not found (scoop install ffmpeg / PATH を確認)'; render(); });
   } catch {
     state.playing = -1;
     state.status = 'player spawn failed';
@@ -146,7 +168,7 @@ function play(index: number): void {
   render();
 }
 
-function renderViz(): void {
+function renderStats(): void {
   const history = readHistory();
   const cols = process.stdout.columns || 80;
   const rows = process.stdout.rows || 24;
@@ -169,7 +191,7 @@ function renderViz(): void {
 
   const out: string[] = [];
   out.push(ANSI.clear + ANSI.hide);
-  out.push(`${ANSI.bold}${ANSI.magenta} NTS RADION — 視聴可視化 ${ANSI.reset}${ANSI.dim}v で一覧に戻る  q で終了 ${ANSI.reset}`);
+  out.push(`${ANSI.bold}${ANSI.magenta} NTS RADIO — STATS ${ANSI.reset}${ANSI.dim}s で一覧に戻る  q で終了 ${ANSI.reset}`);
   out.push(`${ANSI.dim} 総再生回数: ${history.length}  ${ANSI.reset}`);
   out.push('');
 
@@ -208,9 +230,60 @@ function renderViz(): void {
   process.stdout.write(out.join('\r\n') + '\r\n');
 }
 
+function renderAaViz(): void {
+  const cols = Math.max(24, Math.min(64, (process.stdout.columns || 80) - 4));
+  const rows = 10;
+  const t = Date.now() / 220;
+  const active = state.playing >= 0;
+  const vol = state.volume / 100;
+  const st = active ? state.stations[state.playing] : null;
+
+  const out: string[] = [];
+  out.push(ANSI.clear + ANSI.hide);
+  out.push(`${ANSI.bold}${ANSI.magenta} NTS RADIO — AA VISUALIZER ${ANSI.reset}${ANSI.dim}v 一覧  s stats  q 終了 ${ANSI.reset}`);
+  out.push(`${ANSI.dim}${st ? `playing: ${st.name}` : 'stopped'}${ANSI.reset}   ${ANSI.dim}vol ${state.volume}${ANSI.reset}`);
+  out.push('');
+
+  for (let r = rows; r >= 1; r--) {
+    let line = '';
+    for (let c = 0; c < cols; c++) {
+      const band = c / cols;
+      const wave = (Math.sin(t + c * 0.45) + Math.sin(t * 0.6 + c * 0.17) * 0.6 + Math.sin(t * 1.9 + band * 18) * 0.4) / 2;
+      const envelope = 1 - band * 0.5;
+      const level = active ? Math.max(0, Math.min(1, (0.55 + wave * 0.4) * envelope * vol)) : 0.04;
+      const h = Math.round(level * rows);
+      line += h >= r ? (r >= rows - 1 ? '@' : r >= rows / 2 ? '#' : '+') : ' ';
+    }
+    out.push(` ${ANSI.green}${line}${ANSI.reset}`);
+  }
+  out.push('');
+  if (state.identifiedTrack) {
+    const t2 = state.identifiedTrack;
+    out.push(` ${ANSI.cyan}${t2.title ?? 'Unknown'}${ANSI.reset} / ${ANSI.magenta}${t2.artist ?? 'Unknown'}${ANSI.reset}`);
+  }
+  out.push(` ${ANSI.bold}${state.status}${ANSI.reset}   ${ANSI.dim}※ デコレーション波形（再生状態・音量に連動）${ANSI.reset}`);
+  process.stdout.write(out.join('\r\n') + '\r\n');
+}
+
+function setView(view: 'list' | 'stats' | 'viz'): void {
+  if (state.view === 'viz' && view !== 'viz' && vizTimer) {
+    clearInterval(vizTimer);
+    vizTimer = null;
+  }
+  state.view = view;
+  if (view === 'viz' && !vizTimer) {
+    vizTimer = setInterval(() => { if (state.view === 'viz') render(); }, 120);
+  }
+  render();
+}
+
 function render(): void {
+  if (state.view === 'stats') {
+    renderStats();
+    return;
+  }
   if (state.view === 'viz') {
-    renderViz();
+    renderAaViz();
     return;
   }
   const rows = process.stdout.rows || 24;
@@ -221,7 +294,7 @@ function render(): void {
 
   const out: string[] = [];
   out.push(ANSI.clear + ANSI.hide);
-  out.push(`${ANSI.bold}${ANSI.magenta} NTS RADIO ${ANSI.reset}${ANSI.dim}tui  |  ↑↓ move  Enter play/stop  r refresh  s shazam  v viz  q quit  ${ANSI.reset}`);
+  out.push(`${ANSI.bold}${ANSI.magenta} NTS RADIO ${ANSI.reset}${ANSI.dim}tui  |  ↑↓ move  Enter play/stop  r random  s stats  v aaviz  S shazam  R refresh  q quit  ${ANSI.reset}`);
   out.push(`${ANSI.dim} ${state.liveInfo || ''}${ANSI.reset}`);
   out.push('');
   for (let i = state.offset; i < Math.min(state.offset + listH, state.stations.length); i++) {
@@ -253,9 +326,20 @@ function onKey(buf: Buffer): void {
   if (s === '\x1B[B' || s === 'j') { state.cursor = (state.cursor + 1) % state.stations.length; render(); return; }
   if (s === '\x1B[C' || s === '+') { state.volume = Math.min(100, state.volume + 5); if (state.playing >= 0) play(state.playing); else render(); return; }
   if (s === '\x1B[D' || s === '-') { state.volume = Math.max(0, state.volume - 5); if (state.playing >= 0) play(state.playing); else render(); return; }
-  if (s === 'r' || s === 'R') { state.status = 'refreshing...'; render(); buildStations().then(() => { state.status = state.playing >= 0 ? `playing: ${state.stations[state.playing].name}` : 'ready'; render(); }); return; }
-  if (s === 'v' || s === 'V') { state.view = state.view === 'list' ? 'viz' : 'list'; render(); return; }
-  if (s === 's' || s === 'S') {
+  // r = ランダム再生（R = 番組情報の再取得）
+  if (s === 'r') {
+    if (!state.stations.length) return;
+    let i = Math.floor(Math.random() * state.stations.length);
+    if (state.stations.length > 1 && i === state.playing) i = (i + 1) % state.stations.length;
+    state.cursor = i;
+    play(i);
+    return;
+  }
+  if (s === 'R') { state.status = 'refreshing...'; render(); buildStations().then(() => { state.status = state.playing >= 0 ? `playing: ${state.stations[state.playing].name}` : 'ready'; render(); }); return; }
+  // s = 視聴スタッツ、v = AA ビジュアライザ（S はシャザム）
+  if (s === 's') { setView(state.view === 'stats' ? 'list' : 'stats'); return; }
+  if (s === 'v' || s === 'V') { setView(state.view === 'viz' ? 'list' : 'viz'); return; }
+  if (s === 'S') {
     const st = state.stations[state.playing];
     if (!st || st.kind !== 'live') { state.status = 'live チャンネルのみ識別対象'; render(); return; }
     state.identifying = true;
@@ -288,6 +372,7 @@ function onKey(buf: Buffer): void {
 }
 
 function shutdown(code: number): void {
+  if (vizTimer) { clearInterval(vizTimer); vizTimer = null; }
   stopPlayer();
   process.stdout.write(ANSI.show + '\x1B[0m');
   try { process.stdin.setRawMode(false); } catch {}

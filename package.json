@@ -4,10 +4,20 @@
   "description": "NTS Radio standalone terminal player (TUI first) — MCP server bundled as an optional add-on",
   "main": "dist/tui.js",
   "type": "module",
+  "bin": {
+    "nts-tui": "bin/nts-tui.mjs"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "install.mjs",
+    "README.md"
+  ],
   "scripts": {
     "start": "node dist/tui.js",
     "radio": "node dist/tui.js",
     "build": "tsc",
+    "setup": "node install.mjs",
     "dev": "tsx watch src/tui.ts",
     "mcp": "node dist/mcp.js",
     "test": "echo \"No tests specified\" && exit 0"
@@ -22,6 +32,9 @@
   ],
   "author": "",
   "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"

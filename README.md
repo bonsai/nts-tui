@@ -2,27 +2,45 @@
 
 NTS Radio をターミナルで聴く **スタンドアロン TUI** が本体です。MCP server は「おまけ」として同梱しています（`npm run mcp` / `dist/mcp.js`）。
 
-## 起動（本体）
+## インストール
+
+手順は README に埋め込まず、**独立スクリプト [`install.mjs`](./install.mjs)** にまとめています（ffplay 確認 → `npm install` → `npm run build` → `npm link`）。
+
+### npm から（公開版）
 
 ```powershell
-cd C:\Users\dance\WORKSPACE\repo\nts-tui
-npm install
-npm run build
+npx nts-tui            # TUI 本体
+npx nts-tui --mcp      # おまけ MCP server
+npx nts-tui --help     # ヘルプ
+```
+
+### リポジトリから
+
+```powershell
+git clone https://github.com/bonsai/nts-tui.git
+cd nts-tui
+npm run setup          # = node install.mjs
 npm run radio          # = npm start = node dist/tui.js
 ```
 
-`ffplay`（ffmpeg）が PATH に必要です。起動直後は停止状態なので **`Enter` または `1`** で NTS 1 を再生します。
+`ffplay`（ffmpeg）が必要です。`install.mjs` が PATH とよくある設置先を確認します。無い場合は `node install.mjs --install-ffmpeg` で自動導入を試せます（Windows: scoop / winget、macOS: brew）。
+
+## キー操作
 
 | キー | 動作 |
 |---|---|
-| `↑` / `k`, `↓` / `j` | 局・番組を移動 |
+| `↑` / `↓`, `k` / `j` | 局・番組を移動 |
 | `Enter` / `Space` | 再生 / 停止 |
 | `1`–`9` | 番号で即再生（1 = NTS 1、2 = NTS 2） |
-| `r` | 番組情報とストリームを再取得 |
-| `v` | ビジュアライザ切替 |
+| **`r`** | **ランダムに局を選んで再生** |
+| **`s`** | **視聴スタッツ**（再生回数・時間帯・直近）を表示 / 戻る |
+| **`v`** | **AA ビジュアライザ**（デコレーション波形）を表示 / 戻る |
+| `S` | 現在曲をシャザムで識別（live のみ・約10秒録音） |
+| `R` | 番組情報とストリームを再取得 |
+| `+` / `-` | 音量 |
 | `q` | 終了 |
 
-その他: Infinite Mixtapes、Icecast メータデータ、曲推定、Last.fm の now playing / scrobble（環境変数 `LASTFM_API_KEY` / `LASTFM_API_SECRET` / `LASTFM_SESSION_KEY`）。再生履歴はローカルに保存されます。
+ライブチャンネルは再生時に Icecast メタデータとシャザムで現在曲を取得し、Last.fm へ now playing / scrobble します（環境変数 `LASTFM_API_KEY` / `LASTFM_API_SECRET` / `LASTFM_SESSION_KEY`）。再生履歴は `~/.nts-tui/history.json` に保存されます（旧 `~/.nts-radio-mcp/history.json` は初回だけ読み継ぎます）。
 
 ## おまけ: MCP server
 
@@ -30,6 +48,7 @@ MCP は本体の付属機能です。TUI と同じ NTS API / 履歴 / 曲推定�
 
 ```powershell
 npm run mcp            # = node dist/mcp.js（stdio MCP server）
+npx nts-tui --mcp      # 公開版 / link 済みならこちらでも可
 ```
 
 OpenCode 等に登録する場合:
@@ -37,7 +56,7 @@ OpenCode 等に登録する場合:
 ```json
 {
   "mcp": {
-    "nts-radio": {
+    "nts-tui": {
       "type": "local",
       "command": ["node", "C:\\Users\\dance\\WORKSPACE\\repo\\nts-tui\\dist\\mcp.js"]
     }
@@ -55,10 +74,13 @@ nts-tui/
 │   ├── tui.ts        # 本体（standalone TUI）
 │   ├── mcp.ts        # おまけ（MCP server entry）
 │   ├── api.ts / history.ts / icecast.ts / identify.ts / types.ts
-├── dist/             # ビルド出力（git 管理外）
-├── package.json      # start/radio = TUI、mcp = おまけ
+├── bin/nts-tui.mjs   # npx エントリ
+├── install.mjs       # 独立インストールスクリプト
+├── dist/             # ビルド出力（git 管理外・npm には同梱）
+├── package.json      # setup = install.mjs / start・radio = TUI / mcp = おまけ
 └── README.md
 ```
 
 - GitHub: `bonsai/nts-tui`（2026-12-20 に `bonsai/nts-radio-mcp` から改名）
+- npm: `nts-tui`
 - ローカル: `C:\Users\dance\WORKSPACE\repo\nts-tui`
