@@ -66,6 +66,20 @@ OpenCode 等に登録する場合:
 
 提供ツール: `nts_play` / `nts_stop` / `nts_status` / `nts_live_now` / `nts_stream_urls` / `nts_mixtapes` / `nts_search` / `nts_show_details` / `nts_show_episodes` / `nts_episode_tracklist` / `nts_resolve_stream` / `nts_scrobble_lastfm` / `nts_scrobble_listenbrainz` / `nts_now_playing_lastfm` / `nts_now_playing_listenbrainz` / `nts_lastfm_oauth_url` / `nts_lastfm_oauth_token`。
 
+### AI からの操作フロー（MCP クライアント経由）
+
+「今の気分に合う番組を探して再生して」が AI にそのまま任せられます:
+
+1. `nts_live_now` / `nts_search` — 放送中・番組を探す
+2. `nts_play` — 選局して再生（`source: "ch1"/"ch2"` or ストリーム URL・`volume` 0-100）
+3. `nts_status` — 再生中の状態と現在曲（Icecast メタデータ）
+4. `nts_stop` — 停止
+
+- 再生はシステム全体で 1 スロット。TUI と MCP、複数クライアントが同時に鳴らしても
+  既存の ffplay を引き取って差し替えるため二重再生にならない（~/.nts-tui/player.lock）
+- MCP 経由の再生も `~/.nts-tui/history.json` に記録（stationKind: `mcp`）され、
+  TUI の stats ビューに反映されます
+
 ## 構成
 
 ```

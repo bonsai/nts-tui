@@ -12,7 +12,8 @@ export interface PlayRecord {
   ts: number;
   stationIndex: number;
   stationName: string;
-  stationKind: 'live' | 'mixtape';
+  // 'mcp' = AI エージェント経由 (nts_play) の再生。stationIndex は -1
+  stationKind: 'live' | 'mixtape' | 'mcp';
   subtitle: string;
 }
 

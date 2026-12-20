@@ -1,12 +1,11 @@
 // NTS TUI Radio - terminal radio player for NTS (live ch1/ch2 + infinite mixtapes)
 // Plays via ffplay (ffmpeg). Keys: ↑↓ move, Enter play/stop, r random, s stats, v aaviz, S shazam, R refresh, q quit
-import { spawn, ChildProcess } from 'child_process';
 import { getLiveBroadcasts, getMixtapes, getStreamUrls, updateNowPlayingLastFm } from './api.js';
 import { appendPlay, readHistory } from './history.js';
 import { fetchIcecastMetadata } from './icecast.js';
 import { identifyCurrentTrack, IdentifiedTrack } from './identify.js';
 import { scrobbleToLastFm } from './api.js';
-import { resolveFfplay } from './player.js';
+import { RadioPlayer } from './player.js';
 
 interface Station {
   kind: 'live' | 'mixtape';
@@ -19,7 +18,6 @@ const state = {
   stations: [] as Station[],
   cursor: 0,
   playing: -1,
-  player: null as ChildProcess | null,
   volume: 80,
   status: 'loading...',
   liveInfo: '' as string,
@@ -29,13 +27,22 @@ const state = {
   identifiedTrack: null as IdentifiedTrack | null,
 };
 
+// TUI 側のプレイヤー。ロックにより MCP / 別 TUI とシステム全体で 1 再生に収まる
+const player = new RadioPlayer();
+player.onStopped = () => {
+  // MCP からの nts_play で ffplay を奪われたときもここに流れて UI が「stopped」になる
+  if (state.playing >= 0) {
+    state.playing = -1;
+    state.status = 'stopped';
+    render();
+  }
+};
+
 let vizTimer: ReturnType<typeof setInterval> | null = null;
 
 function decode(s: string): string {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
-
-const FFPLAY = resolveFfplay();
 
 const ANSI = {
   clear: '\x1B[2J\x1B[H',
@@ -85,10 +92,7 @@ const stations: Station[] = [
 }
 
 function stopPlayer(): void {
-  if (state.player) {
-    try { state.player.kill(); } catch {}
-    state.player = null;
-  }
+  player.stop();
   state.playing = -1;
 }
 
@@ -100,14 +104,12 @@ function play(index: number): void {
   state.status = `playing: ${st.name}`;
   state.identifiedTrack = null;
   try {
-    state.player = spawn(FFPLAY, ['-nodisp', '-loglevel', 'quiet', '-autoexit', '-volume', String(state.volume), st.url], { stdio: 'ignore' });
-    state.player.on('exit', () => {
-      if (state.playing >= 0) { state.playing = -1; state.status = 'stopped'; render(); }
-    });
-    state.player.on('error', () => { state.playing = -1; state.status = 'ffplay not found (scoop install ffmpeg / PATH を確認)'; render(); });
+    player.play(st.url, st.name, { volume: state.volume, owner: 'tui' });
   } catch {
     state.playing = -1;
-    state.status = 'player spawn failed';
+    state.status = 'ffplay not found (scoop install ffmpeg / PATH を確認)';
+    render();
+    return;
   }
   // Now Playing to Last.fm (uses LASTFM_* env vars; silent on failure)
   updateNowPlayingLastFm({}, { artist: 'NTS Radio', track: st.name + ' — ' + st.subtitle, album: 'nts-radio-mcp TUI', timestamp: Math.floor(Date.now() / 1000) })

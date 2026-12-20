@@ -22,38 +22,46 @@ function parseMetadataString(raw: string): { title?: string; artist?: string } {
   return { title: full };
 }
 
-/** Icecast ストリームから現在のメタデータを取得 (最大 30 秒タイムアウト) */
-export async function fetchIcecastMetadata(
+function requestOnce(
   url: string,
-  timeoutMs = 30_000,
-): Promise<IcecastMetadata | null> {
+  timeoutMs: number,
+): Promise<{ kind: 'meta'; meta: IcecastMetadata | null } | { kind: 'redirect'; location: string }> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    const client = url.startsWith('https:') ? https : http;
+    const timer = setTimeout(() => resolve({ kind: 'meta', meta: null }), timeoutMs);
+    const client = url.startsWith('http:') ? http : https;
 
     const req = client.get(
       url,
       {
         headers: {
           'Icy-Metadata': '1',
-          'User-Agent': 'nts-tui/1.0.0',
+          'User-Agent': 'nts-tui/1.2.0',
           Accept: '*/*',
           Connection: 'close',
         },
       },
       (res) => {
+        // NTS の stream URL は radiomast edge へ 302 で数段リダイレクトするので追従する
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          clearTimeout(timer);
+          res.resume();
+          resolve({ kind: 'redirect', location: new URL(res.headers.location, url).href });
+          return;
+        }
+
         const metaintRaw = res.headers['icy-metaint'];
         if (!metaintRaw) {
           clearTimeout(timer);
           res.resume();
-          resolve(null);
+          resolve({ kind: 'meta', meta: null });
           return;
         }
         const metaint = parseInt(String(metaintRaw), 10);
         if (!metaint || metaint <= 0) {
           clearTimeout(timer);
           res.resume();
-          resolve(null);
+          resolve({ kind: 'meta', meta: null });
           return;
         }
 
@@ -68,7 +76,7 @@ export async function fetchIcecastMetadata(
           done = true;
           clearTimeout(timer);
           try { res.destroy(); } catch {}
-          resolve(meta);
+          resolve({ kind: 'meta', meta });
         };
 
         res.on('data', (chunk: Buffer) => {
@@ -113,7 +121,24 @@ export async function fetchIcecastMetadata(
 
     req.on('error', () => {
       clearTimeout(timer);
-      resolve(null);
+      resolve({ kind: 'meta', meta: null });
     });
   });
+}
+
+/** Icecast ストリームから現在のメタデータを取得 (リダイレクト最大 5 hop・各 hop タイムアウト) */
+export async function fetchIcecastMetadata(
+  url: string,
+  timeoutMs = 30_000,
+): Promise<IcecastMetadata | null> {
+  let current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const result = await requestOnce(current, timeoutMs);
+    if (result.kind === 'redirect') {
+      current = result.location;
+      continue;
+    }
+    return result.meta;
+  }
+  return null;
 }

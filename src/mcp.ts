@@ -28,11 +28,13 @@ import {
 } from './api.js';
 import { NTSApiError } from './api.js';
 import { RadioPlayer } from './player.js';
+import { appendPlay } from './history.js';
+import { fetchIcecastMetadata, type IcecastMetadata } from './icecast.js';
 
 const server = new Server(
   {
     name: 'nts-tui',
-    version: '1.1.0',
+    version: '1.2.0',
   },
   {
     capabilities: {
@@ -138,7 +140,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: 'nts_status',
-      description: 'Get current playback status (playing or stopped, url, label, startedAt)',
+      description: 'Get current playback status (playing or stopped, url, label, startedAt) plus current on-air track via Icecast metadata (nowPlaying) for live channels',
       inputSchema: {
         type: 'object',
         properties: {},
@@ -367,7 +369,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         } else {
           throw new Error('Either source (ch1/ch2) or url is required');
         }
-        const st = player.play(url, label, input.volume);
+        const st = player.play(url, label, { volume: input.volume, owner: 'mcp' });
+        // 履歴にも記録（TUI の stats ビューに AI 再生分も反映する）
+        appendPlay({
+          stationIndex: -1,
+          stationName: label,
+          stationKind: 'mcp',
+          subtitle: input.source ? 'via MCP (AI selected)' : url,
+        });
         return {
           content: [
             {
@@ -389,11 +398,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
       case 'nts_status': {
+        const st = player.status();
+        if (st.playing && st.url) {
+          const nowPlaying = await getNowPlaying(st.url);
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({ ...st, nowPlaying: nowPlaying ?? undefined }, null, 2),
+              },
+            ],
+          };
+        }
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify(player.status(), null, 2),
+              text: JSON.stringify(st, null, 2),
             },
           ],
         };
@@ -873,6 +894,20 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
 });
 
 const player = new RadioPlayer();
+
+// nts_status 用: Icecast 現在曲のキャッシュ（連続呼び出しでストリームに張り付かないよう 15 秒 TTL）
+let nowPlayingCache: { url: string; at: number; meta: IcecastMetadata | null } | null = null;
+
+async function getNowPlaying(url: string): Promise<IcecastMetadata | null> {
+  // live Icecast ストリームのみ対象（HLS や外部 URL は StreamTitle を持たない）
+  if (!url.includes('ntslive.net')) return null;
+  if (nowPlayingCache && nowPlayingCache.url === url && Date.now() - nowPlayingCache.at < 15_000) {
+    return nowPlayingCache.meta;
+  }
+  const meta = await fetchIcecastMetadata(url, 10_000);
+  nowPlayingCache = { url, at: Date.now(), meta };
+  return meta;
+}
 
 // MCP サーバ終了時に孤児 ffplay を残さない
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {

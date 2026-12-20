@@ -1,6 +1,6 @@
 {
   "name": "nts-tui",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "NTS Radio standalone terminal player (TUI first) — MCP server bundled as an optional add-on",
   "main": "dist/tui.js",
   "type": "module",
