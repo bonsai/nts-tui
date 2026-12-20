@@ -31,7 +31,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...options,
     headers: {
-      'User-Agent': 'nts-radio-mcp/1.0.0',
+      'User-Agent': 'nts-tui/1.0.0',
       'Accept': 'application/json',
       ...options?.headers,
     },
@@ -164,7 +164,7 @@ export async function scrobbleToListenBrainz(
       artist_name: track.artist,
       release_name: track.album || '',
       additional_info: {
-        submission_client: 'nts-radio-mcp',
+        submission_client: 'nts-tui',
         duration: track.duration,
         recording_mbid: track.mbid,
       },
@@ -240,7 +240,7 @@ export async function updateNowPlayingListenBrainz(
       artist_name: track.artist,
       release_name: track.album || '',
       additional_info: {
-        submission_client: 'nts-radio-mcp',
+        submission_client: 'nts-tui',
         duration: track.duration,
         recording_mbid: track.mbid,
       },

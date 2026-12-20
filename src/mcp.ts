@@ -30,7 +30,7 @@ import { NTSApiError } from './api.js';
 
 const server = new Server(
   {
-    name: 'nts-radio-mcp',
+    name: 'nts-tui',
     version: '1.0.0',
   },
   {

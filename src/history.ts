@@ -3,8 +3,10 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const HISTORY_DIR = join(homedir(), '.nts-radio-mcp');
+const HISTORY_DIR = join(homedir(), '.nts-tui');
 const HISTORY_FILE = join(HISTORY_DIR, 'history.json');
+// 旧 nts-radio-mcp 時代の履歴を初回だけ読み継ぐ（データ移行用）
+const LEGACY_HISTORY_FILE = join(homedir(), '.nts-radio-mcp', 'history.json');
 
 export interface PlayRecord {
   ts: number;
@@ -21,8 +23,9 @@ function ensureDir(): void {
 export function readHistory(): PlayRecord[] {
   try {
     ensureDir();
-    if (!existsSync(HISTORY_FILE)) return [];
-    const raw = readFileSync(HISTORY_FILE, 'utf8');
+    const source = existsSync(HISTORY_FILE) ? HISTORY_FILE : LEGACY_HISTORY_FILE;
+    if (!existsSync(source)) return [];
+    const raw = readFileSync(source, 'utf8');
     const data = JSON.parse(raw);
     return Array.isArray(data) ? data : [];
   } catch {

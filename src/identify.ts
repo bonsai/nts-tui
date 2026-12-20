@@ -91,7 +91,7 @@ async function identifyWithShazam(wavPath: string): Promise<IdentifiedTrack | nu
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`,
         Accept: 'application/json',
-        'User-Agent': 'nts-radio-mcp/1.0.0',
+        'User-Agent': 'nts-tui/1.0.0',
       },
       body,
     });

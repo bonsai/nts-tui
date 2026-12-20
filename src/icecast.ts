@@ -36,7 +36,7 @@ export async function fetchIcecastMetadata(
       {
         headers: {
           'Icy-Metadata': '1',
-          'User-Agent': 'nts-radio-mcp/1.0.0',
+          'User-Agent': 'nts-tui/1.0.0',
           Accept: '*/*',
           Connection: 'close',
         },

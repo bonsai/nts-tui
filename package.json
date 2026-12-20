@@ -1,23 +1,24 @@
 {
-  "name": "nts-radio-mcp",
+  "name": "nts-tui",
   "version": "1.0.0",
-  "description": "MCP server for NTS Radio - provides access to live broadcasts, mixtapes, show search, and stream URLs",
-  "main": "dist/index.js",
+  "description": "NTS Radio standalone terminal player (TUI first) — MCP server bundled as an optional add-on",
+  "main": "dist/tui.js",
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node dist/tui.js",
     "radio": "node dist/tui.js",
-    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "dev": "tsx watch src/tui.ts",
+    "mcp": "node dist/mcp.js",
     "test": "echo \"No tests specified\" && exit 0"
   },
   "keywords": [
-    "mcp",
-    "model-context-protocol",
     "nts",
     "nts-radio",
     "radio",
-    "music"
+    "tui",
+    "terminal",
+    "mcp"
   ],
   "author": "",
   "license": "MIT",
